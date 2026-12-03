@@ -254,7 +254,7 @@ development database. No deploy job, no public hosting, no image publication.
 
 Workflow: https://github.com/Olzhas2407/student-job-platform/actions/workflows/ci.yml
 
-Green verify run: pending first successful push of Lab 6.
+Green verify run: https://github.com/Olzhas2407/student-job-platform/actions/runs/47147833429
 Replace this line with the exact successful run URL after CI completes.
 After local container health is 200 and the Actions run is green, the project
 is frozen until the week 15 defense; bug fixes and documentation only.
