@@ -137,3 +137,124 @@ ORDER BY a.created_at DESC;
 The registration integration tests verify BCrypt persistence, real login/JWT,
 duplicate handling, validation, role restrictions and student ownership. The
 previous status, transaction and REST tests are kept.
+
+## Downstream
+
+Student Jobs keeps the existing manager-only `DRAFT → SUBMITTED` transition.
+The required HR eligibility check is one `POST /eligibility-checks`, before changing
+the status, with JSON containing only the existing business key.
+**A timeout fails the action: the application remains DRAFT and the portal receives
+503 DOWNSTREAM (downstream unavailable).** This is a required check, not a
+notification sent after commit.
+
+| Downstream outcome | Portal response | Database status |
+|---|---|---|
+| 2xx within timeout | 200 | SUBMITTED |
+| Timeout, connection refused, 429 or 5xx | 503, DOWNSTREAM | DRAFT |
+| Other 4xx (for example 400) | 422, DOWNSTREAM_REJECTED | DRAFT |
+| Repeat after successful submission | 200, no downstream call | SUBMITTED |
+
+The existing registration notification port remains plain Java (its legacy
+implementation is still a no-op). The required check uses
+`ApplicationEligibilityPort` in domain and `HrEligibilityClient` in client;
+both downstream exceptions are plain Java RuntimeExceptions. The single
+RestClient is constructed by Boot's observed builder from DownstreamProperties:
+both connect and read timeouts use the configured Duration (dev: 2s).
+The service locks the existing row during submission, checks idempotence before
+the outbound call, and changes its status only on success.
+There is **no read to retry** and no retry around the POST.
+A failed attempt may be submitted again by the manager; a successful transition
+does not call HR twice. The HR check is read-like in business meaning and must not
+reserve resources or perform an irreversible action.
+
+The socket tests use JDK HttpServer: one sleeps 1s with a 200ms client
+(the 200ms value is test-only); others return 429/5xx and other 4xx. Integration
+tests verify API 503/422, the unchanged database status, one POST, correlation
+propagation and successful submission without a second outbound call.
+
+### Observability
+
+We ship **logs** and **metrics**. The correlation filter runs before security,
+chooses one ID (client-supplied if clean, otherwise a UUID), echoes
+`X-Correlation-Id`, sets MDC, and clears the ID in finally. Advice, security
+handlers and the outbound request all use it. The log pattern includes
+`correlationId=%X{correlationId:-}`; the downstream failure line has no personal
+data or token. Boot's RestClient.Builder carries in-process Micrometer
+observations. Only health and info are exposed; metrics, env and heapdump are 404.
+
+### Local failure demonstration (optional test fixture)
+
+Start the usual dev Spring Boot application, then in a second terminal run:
+
+```powershell
+python src/test/resources/mock_hr.py --mode success
+```
+
+This test-only mock is not a second product/service to deploy, and isn't part of
+the runtime image. Register/create a DRAFT using the existing UI, log in as
+manager and submit it. The mock returns 204; the portal returns 200 and the
+application is SUBMITTED. Repeating the same submit returns 200 with no extra
+POST. Stop the mock with Ctrl+C and start it with `--mode unavailable`,
+`--mode rejected` or `--mode timeout`. Use a fresh DRAFT for each failure and
+check that it stays DRAFT. The mock prints the incoming correlation ID but
+not the payload. With no mock running, connection refused also produces 503.
+
+## Delivery (Lab 6)
+
+No new endpoint, role, or table was introduced in Lab 6. Existing registration,
+the STUDENT role, and V2 migration were added and merged before this lab.
+The existing migrations are unchanged.
+
+### Docker on Windows PowerShell
+
+Start PostgreSQL on your host (student_jobs exists from the earlier registration
+upgrade) and Docker Desktop. Stop any local application using port 8080.
+
+```powershell
+docker build -t student-jobs:local .
+```
+
+Provide database credentials through environment variables at runtime. The
+classroom user and password are configured on your own PostgreSQL instance.
+Generate a temporary local JWT signing key instead of committing one:
+
+```powershell
+$env:CSS_DB_USER = "css"
+$env:CSS_DB_PASSWORD = Read-Host "PostgreSQL password"
+$env:CSS_JWT_SECRET = ([guid]::NewGuid().ToString("N")) + ([guid]::NewGuid().ToString("N"))
+docker run --rm --name student-jobs -p 127.0.0.1:8080:8080 -e SPRING_PROFILES_ACTIVE=prod -e CSS_DB_URL=jdbc:postgresql://host.docker.internal:5432/student_jobs -e CSS_DB_USER -e CSS_DB_PASSWORD -e CSS_JWT_SECRET -e APP_DOWNSTREAM_BASEURL=http://host.docker.internal:9090 student-jobs:local
+```
+
+There is no database in the image. `host.docker.internal` resolves to the host;
+localhost inside the container would point to the container itself. The prod
+profile does not enable classroom staff accounts. The required HR call happens
+only when submitting, so health does not depend on the mock being up.
+The image contains a JRE and the application JAR; it runs as non-root user app.
+The Docker build omits classroom dev YAML from the runtime jar. No real database
+password or JWT secret is baked into the image.
+
+In a separate terminal:
+
+```powershell
+curl.exe -i http://localhost:8080/actuator/health
+curl.exe -i http://localhost:8080/actuator/env
+curl.exe -i http://localhost:8080/actuator/metrics
+curl.exe -i http://localhost:8080/actuator/heapdump
+docker exec student-jobs whoami
+```
+
+Expected: health 200 with {"status":"UP"}; env, metrics and heapdump 404;
+whoami prints app. Record the actual result before freezing.
+
+### CI, then freeze
+
+GitHub Actions runs `mvn -B -ntp verify` on push and pull request with Temurin 21
+and a PostgreSQL 16 service. The runner database is student_jobs_test, not the
+development database. No deploy job, no public hosting, no image publication.
+
+Workflow: https://github.com/Olzhas2407/student-job-platform/actions/workflows/ci.yml
+
+Green verify run: pending first successful push of Lab 6.
+Replace this line with the exact successful run URL after CI completes.
+After local container health is 200 and the Actions run is green, the project
+is frozen until the week 15 defense; bug fixes and documentation only.

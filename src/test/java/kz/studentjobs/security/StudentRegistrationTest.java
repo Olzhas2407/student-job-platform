@@ -2,6 +2,8 @@ package kz.studentjobs.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import kz.studentjobs.config.Application;
+import kz.studentjobs.domain.ApplicationEligibilityPort;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles({"dev", "test"})
 class StudentRegistrationTest {
+    @MockitoBean private ApplicationEligibilityPort eligibility;
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper json;
     @Autowired private JdbcTemplate jdbc;

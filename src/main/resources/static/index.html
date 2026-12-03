@@ -254,7 +254,8 @@
 
         <p>
             STUDENT / RECRUITER → 403<br>
-            MANAGER → success
+            MANAGER → 200 after HR eligibility succeeds<br>
+            HR unavailable → 503; rejected → 422 (row stays DRAFT)
         </p>
 
 
@@ -311,7 +312,7 @@
             <li>Submit it as recruiter → 403.</li>
             <li>Logout.</li>
             <li>Login as manager.</li>
-            <li>Submit the same application → SUBMITTED.</li>
+            <li>Start the local HR test mock, then submit the same application → SUBMITTED.</li>
             <li>Logout and call Create again → 401.</li>
         </ol>
 

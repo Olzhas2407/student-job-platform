@@ -1,6 +1,7 @@
 package kz.studentjobs.config;
 
 import kz.studentjobs.domain.ApplicationId;
+import kz.studentjobs.domain.ApplicationEligibilityPort;
 import kz.studentjobs.domain.ApplicationNotificationPort;
 import kz.studentjobs.domain.ApplicationRule;
 import kz.studentjobs.persistence.ApplicationJpa;
@@ -29,6 +30,9 @@ class ApplicationServiceTest {
 
     @Mock
     private StudentAccountJpa students;
+
+    @Mock
+    private ApplicationEligibilityPort eligibility;
 
     @InjectMocks
     private ApplicationService service;

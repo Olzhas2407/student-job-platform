@@ -12,7 +12,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.web.access.AccessDeniedHandler;
 
 import java.io.IOException;
-import java.util.UUID;
+import kz.studentjobs.handler.CorrelationFilter;
 
 public class JwtAccessDeniedHandler
         implements AccessDeniedHandler {
@@ -33,7 +33,7 @@ public class JwtAccessDeniedHandler
     ) throws IOException {
 
         String correlationId =
-                correlationId(request);
+                CorrelationFilter.correlation();
 
         ApiError error =
                 new ApiError(
@@ -56,17 +56,4 @@ public class JwtAccessDeniedHandler
         );
     }
 
-    private String correlationId(
-            HttpServletRequest request
-    ) {
-
-        String header =
-                request.getHeader("X-Correlation-Id");
-
-        if (header == null || header.isBlank()) {
-            return UUID.randomUUID().toString();
-        }
-
-        return header;
-    }
 }

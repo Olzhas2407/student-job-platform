@@ -44,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(ApplicationController.class)
 @ContextConfiguration(classes = Application.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, CorrelationFilter.class})
 class ApplicationControllerTest {
 
     @Autowired
@@ -473,5 +473,54 @@ class ApplicationControllerTest {
                         id,
                         "manager"
                 );
+    }
+
+    @Test
+    void correlationHeaderIsEchoedOnSuccess() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(service.findById(id)).thenReturn(new ApplicationDetails(id, "APP-1042", "DRAFT", "test"));
+        mvc.perform(get("/api/v1/applications/" + id)
+                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_RECRUITER")))
+                .header(CorrelationFilter.HEADER, "studentjobs-4421"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(CorrelationFilter.HEADER, "studentjobs-4421"));
+    }
+
+    @Test
+    void noHeaderGetsOneUuidSharedWith401Body() throws Exception {
+        var result = mvc.perform(get("/api/v1/applications/" + UUID.randomUUID()))
+                .andExpect(status().isUnauthorized())
+                .andReturn().getResponse();
+        String id = result.getHeader(CorrelationFilter.HEADER);
+        org.junit.jupiter.api.Assertions.assertEquals(id, UUID.fromString(id).toString());
+        org.junit.jupiter.api.Assertions.assertEquals(id,
+                objectMapper.readTree(result.getContentAsString()).get("correlationId").asText());
+    }
+
+    @Test
+    void tooLongOrWhitespaceHeaderIsReplacedIn400() throws Exception {
+        for (String invalid : new String[]{"x".repeat(65), "bad id", " "}) {
+            var result = mvc.perform(post("/api/v1/applications")
+                    .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_RECRUITER")))
+                    .header(CorrelationFilter.HEADER, invalid)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{}"))
+                    .andExpect(status().isBadRequest())
+                    .andReturn().getResponse();
+            String id = result.getHeader(CorrelationFilter.HEADER);
+            org.junit.jupiter.api.Assertions.assertEquals(id, UUID.fromString(id).toString());
+            org.junit.jupiter.api.Assertions.assertEquals(id,
+                    objectMapper.readTree(result.getContentAsString()).get("correlationId").asText());
+        }
+    }
+
+    @Test
+    void security403UsesSameCorrelationId() throws Exception {
+        mvc.perform(post("/api/v1/applications/" + UUID.randomUUID() + "/submit")
+                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_RECRUITER")))
+                .header(CorrelationFilter.HEADER, "studentjobs-denied"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string(CorrelationFilter.HEADER, "studentjobs-denied"))
+                .andExpect(jsonPath("$.correlationId").value("studentjobs-denied"));
     }
 }

@@ -13,6 +13,7 @@ spring:
     locations: classpath:db/migration
 
 server:
+  port: ${PORT:8080}
   error:
     include-stacktrace: never
     include-message: never
@@ -20,14 +21,25 @@ server:
 
 management:
   endpoints:
+    access:
+      default: none
     web:
+      discovery:
+        enabled: false
       exposure:
         include: health,info
 
   endpoint:
     health:
+      access: read-only
       show-details: never
+    info:
+      access: read-only
 
 info:
   app:
     name: Student Jobs
+
+logging:
+  pattern:
+    level: "%5p correlationId=%X{correlationId:-}"

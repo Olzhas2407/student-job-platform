@@ -21,7 +21,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-import java.util.UUID;
+import kz.studentjobs.domain.DownstreamUnavailable;
+import kz.studentjobs.domain.DownstreamRejected;
 
 @RestControllerAdvice(
         assignableTypes = {
@@ -147,19 +148,27 @@ public class ApiExceptionHandler {
         );
     }
 
+    @ExceptionHandler(DownstreamUnavailable.class)
+    public ResponseEntity<ApiError> downstreamUnavailable(DownstreamUnavailable ex, HttpServletRequest request) {
+        log.info("downstream unavailable");
+        return error(HttpStatus.SERVICE_UNAVAILABLE, "DOWNSTREAM", "downstream unavailable", request);
+    }
+
+    @ExceptionHandler(DownstreamRejected.class)
+    public ResponseEntity<ApiError> downstreamRejected(DownstreamRejected ex, HttpServletRequest request) {
+        log.info("downstream rejected the request");
+        return error(HttpStatus.UNPROCESSABLE_ENTITY, "DOWNSTREAM_REJECTED", "downstream rejected the request", request);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> internal(
             Exception ex,
             HttpServletRequest request
     ) {
 
-        String correlationId = correlationId(request);
+        String correlationId = CorrelationFilter.correlation();
 
-        log.error(
-                "Unexpected error, correlationId={}",
-                correlationId,
-                ex
-        );
+        log.error("Unexpected request failure, type={}", ex.getClass().getSimpleName());
 
         return ResponseEntity
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -185,22 +194,9 @@ public class ApiExceptionHandler {
                         new ApiError(
                                 code,
                                 message,
-                                correlationId(request)
+                                CorrelationFilter.correlation()
                         )
                 );
     }
 
-    private String correlationId(
-            HttpServletRequest request
-    ) {
-
-        String header =
-                request.getHeader("X-Correlation-Id");
-
-        if (header == null || header.isBlank()) {
-            return UUID.randomUUID().toString();
-        }
-
-        return header;
-    }
 }
