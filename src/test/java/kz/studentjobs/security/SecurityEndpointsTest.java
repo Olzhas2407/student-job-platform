@@ -75,4 +75,12 @@ class SecurityEndpointsTest {
                                 .value("ROLE_MANAGER")
                 );
     }
+
+    @Test
+    void onlyHealthAndInfoAreExposed() throws Exception {
+        mvc.perform(get("/actuator/info")).andExpect(status().isOk());
+        for (String path : new String[]{"env", "heapdump", "metrics"}) {
+            mvc.perform(get("/actuator/" + path)).andExpect(status().isNotFound());
+        }
+    }
 }

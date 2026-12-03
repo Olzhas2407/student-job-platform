@@ -1,6 +1,7 @@
 package kz.studentjobs.config;
 
 import kz.studentjobs.domain.ApplicationId;
+import kz.studentjobs.domain.ApplicationEligibilityPort;
 import kz.studentjobs.domain.ApplicationNotFound;
 import kz.studentjobs.domain.ApplicationNotificationPort;
 import kz.studentjobs.domain.ApplicationRule;
@@ -29,17 +30,20 @@ public class ApplicationService {
     private final ApplicationJpa applications;
     private final ApplicationNotificationPort notifications;
     private final StudentAccountJpa students;
+    private final ApplicationEligibilityPort eligibility;
 
     public ApplicationService(
             ApplicationRule rules,
             ApplicationJpa applications,
             ApplicationNotificationPort notifications,
-            StudentAccountJpa students
+            StudentAccountJpa students,
+            ApplicationEligibilityPort eligibility
     ) {
         this.rules = rules;
         this.applications = applications;
         this.notifications = notifications;
         this.students = students;
+        this.eligibility = eligibility;
     }
 
     public ApplicationStatus move(
@@ -168,7 +172,7 @@ public class ApplicationService {
     ) {
 
         ApplicationEntity entity =
-                applications.findById(id)
+                applications.findByIdForUpdate(id)
                         .orElseThrow(
                                 () -> new ApplicationNotFound(id)
                         );
@@ -181,7 +185,13 @@ public class ApplicationService {
         ApplicationStatus to =
                 ApplicationStatus.SUBMITTED;
 
+        // A successful repeated submit must not send a second HR request.
+        // The row lock also serializes concurrent submissions for the same id.
+        if (from == to) {
+            return toDetails(entity);
+        }
         rules.check(from, to);
+        eligibility.checkBeforeSubmit(entity.getBusinessKey());
 
         entity.changeStatus(
                 to.name()
@@ -190,9 +200,8 @@ public class ApplicationService {
         applications.flush();
 
         log.info(
-                "Application {} submitted by {}",
-                id,
-                actor
+                "Application {} submitted",
+                id
         );
 
         return new ApplicationDetails(

@@ -1,6 +1,7 @@
 package kz.studentjobs.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.DispatcherType;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -103,6 +104,7 @@ public class SecurityConfig {
                 )
 
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 
                         .requestMatchers(
                                 HttpMethod.POST,
@@ -113,8 +115,10 @@ public class SecurityConfig {
 
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/actuator/health"
+                                "/actuator/**"
                         )
+                        // Only health/info are exposed. Unmapped actuator paths return 404,
+                        // not an authentication error.
                         .permitAll()
 
                         .requestMatchers(

@@ -187,7 +187,7 @@ byId("submit-button").addEventListener("click", async () => {
     if (result.status === 200) {
         selectApplication(result.body);
         showResult(submitResult, result.status, result.body, "Locked action succeeded.");
-    } else if (result.status === 403 && accessToken) {
+    } else if ([403, 422, 503].includes(result.status) && accessToken) {
         const read = await apiRequest(url);
         if (accessToken !== requestToken || currentApplicationId !== targetId) return;
         if (read.status === 200) {

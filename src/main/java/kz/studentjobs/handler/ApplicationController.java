@@ -119,7 +119,9 @@ public class ApplicationController {
             @ApiResponse(
                     responseCode = "404",
                     description = "Application not found"
-            )
+            ),
+            @ApiResponse(responseCode = "503", description = "Downstream unavailable; status unchanged"),
+            @ApiResponse(responseCode = "422", description = "Downstream rejected the request; status unchanged")
     })
     @PostMapping("/{id}/submit")
     public ResponseEntity<ApplicationResponse> submit(

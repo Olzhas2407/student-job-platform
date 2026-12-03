@@ -1,6 +1,7 @@
 package kz.studentjobs.persistence;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 
 import org.springframework.stereotype.Repository;
 
@@ -25,6 +26,10 @@ public class ApplicationJpa {
         return Optional.ofNullable(
                 em.find(ApplicationEntity.class, id)
         );
+    }
+
+    public Optional<ApplicationEntity> findByIdForUpdate(UUID id) {
+        return Optional.ofNullable(em.find(ApplicationEntity.class, id, LockModeType.PESSIMISTIC_WRITE));
     }
 
     public List<ApplicationEntity> findByStudentId(UUID studentId) {

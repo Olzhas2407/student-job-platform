@@ -12,7 +12,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 
 import java.io.IOException;
-import java.util.UUID;
+import kz.studentjobs.handler.CorrelationFilter;
 
 public class JwtAuthenticationEntryPoint
         implements AuthenticationEntryPoint {
@@ -33,7 +33,7 @@ public class JwtAuthenticationEntryPoint
     ) throws IOException {
 
         String correlationId =
-                correlationId(request);
+                CorrelationFilter.correlation();
 
         ApiError error =
                 new ApiError(
@@ -56,17 +56,4 @@ public class JwtAuthenticationEntryPoint
         );
     }
 
-    private String correlationId(
-            HttpServletRequest request
-    ) {
-
-        String header =
-                request.getHeader("X-Correlation-Id");
-
-        if (header == null || header.isBlank()) {
-            return UUID.randomUUID().toString();
-        }
-
-        return header;
-    }
 }
