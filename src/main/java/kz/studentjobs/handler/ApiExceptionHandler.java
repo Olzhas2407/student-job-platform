@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import kz.studentjobs.domain.ApplicationNotFound;
 import kz.studentjobs.domain.DuplicateApplication;
+import kz.studentjobs.domain.DuplicateStudentAccount;
 import org.springframework.security.core.AuthenticationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -114,6 +115,11 @@ public class ApiExceptionHandler {
                 request
         );
     }
+    @ExceptionHandler(DuplicateStudentAccount.class)
+    public ResponseEntity<ApiError> duplicateStudent(DuplicateStudentAccount ex, HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "DUPLICATE", ex.getMessage(), request);
+    }
+
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ApiError> authentication(
             AuthenticationException ex,

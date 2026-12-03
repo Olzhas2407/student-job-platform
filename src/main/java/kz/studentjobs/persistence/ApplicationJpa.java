@@ -5,6 +5,7 @@ import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 @Repository
@@ -24,6 +25,16 @@ public class ApplicationJpa {
         return Optional.ofNullable(
                 em.find(ApplicationEntity.class, id)
         );
+    }
+
+    public List<ApplicationEntity> findByStudentId(UUID studentId) {
+        return em.createQuery("""
+                select a from ApplicationEntity a
+                where a.studentId = :studentId
+                order by a.createdAt desc
+                """, ApplicationEntity.class)
+                .setParameter("studentId", studentId)
+                .getResultList();
     }
 
     public int count(String businessKey) {

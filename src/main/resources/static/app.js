@@ -1,506 +1,224 @@
+// The JWT is held in memory only. Never print or persist it in the browser.
 let accessToken = null;
 let expiresIn = null;
-
 let currentApplicationId = null;
-let currentApplicationStatus = null;
+let roles = [];
 
-
-const loginForm =
-    document.getElementById("login-form");
-
-const loginCard =
-    document.getElementById("login-card");
-
-const identityCard =
-    document.getElementById("identity-card");
-
-const loginResult =
-    document.getElementById("login-result");
-
-const createResult =
-    document.getElementById("create-result");
-
-const submitResult =
-    document.getElementById("submit-result");
-
-const currentUsername =
-    document.getElementById("current-username");
-
-const currentRole =
-    document.getElementById("current-role");
-
-const tokenExpiry =
-    document.getElementById("token-expiry");
-
-const applicationIdElement =
-    document.getElementById("application-id");
-
-const applicationStatusElement =
-    document.getElementById("application-status");
-
-const createButton =
-    document.getElementById("create-button");
-
-const submitButton =
-    document.getElementById("submit-button");
-
-const logoutButton =
-    document.getElementById("logout-button");
-
+const byId = id => document.getElementById(id);
+const loginForm = byId("login-form");
+const registrationForm = byId("registration-form");
+const loginCard = byId("login-card");
+const registrationCard = byId("registration-card");
+const identityCard = byId("identity-card");
+const mineCard = byId("my-applications-card");
+const loginResult = byId("login-result");
+const registrationResult = byId("registration-result");
+const createResult = byId("create-result");
+const submitResult = byId("submit-result");
+const applicationList = byId("my-applications");
 
 function correlationId() {
-
-    if (window.crypto && crypto.randomUUID) {
-        return crypto.randomUUID();
-    }
-
-    return "web-" + Date.now();
+    return window.crypto?.randomUUID?.() || "web-" + Date.now();
 }
 
-
-async function apiRequest(
-    url,
-    {
-        method = "GET",
-        body = null,
-        authenticated = true
-    } = {}
-) {
-
-    const headers = {
-        "X-Correlation-Id": correlationId()
-    };
-
-
-    if (body !== null) {
-        headers["Content-Type"] =
-            "application/json";
-    }
-
-
-    if (authenticated && accessToken) {
-
-        headers["Authorization"] =
-            "Bearer " + accessToken;
-    }
-
-
-    const response =
-        await fetch(
-            url,
-            {
-                method: method,
-                headers: headers,
-                body: body === null
-                    ? null
-                    : JSON.stringify(body)
-            }
-        );
-
-
-    let responseBody = {};
-
+async function apiRequest(url, {method = "GET", body = null, authenticated = true} = {}) {
+    const headers = {"X-Correlation-Id": correlationId()};
+    if (body !== null) headers["Content-Type"] = "application/json";
+    if (authenticated && accessToken) headers.Authorization = "Bearer " + accessToken;
     try {
-        responseBody = await response.json();
+        const response = await fetch(url, {
+            method, headers, body: body === null ? null : JSON.stringify(body)
+        });
+        let responseBody = {};
+        try { responseBody = await response.json(); } catch (ignored) {}
+        return {status: response.status, body: responseBody};
     } catch (ignored) {
-        responseBody = {};
+        return {status: 0, body: {code: "NETWORK", message: "Cannot reach the server."}};
     }
-
-
-    return {
-        status: response.status,
-        body: responseBody
-    };
 }
 
-
-function showResult(
-    element,
-    status,
-    body,
-    extraText = ""
-) {
-
-    element.classList.remove(
-        "hidden",
-        "success",
-        "error"
-    );
-
-
-    if (status >= 200 && status < 300) {
-
-        element.classList.add("success");
-
-    } else {
-
-        element.classList.add("error");
+function showResult(element, status, body, extra = "") {
+    element.classList.remove("hidden", "success", "error");
+    element.classList.add(status >= 200 && status < 300 ? "success" : "error");
+    const lines = [status ? "HTTP " + status : "Connection failed"];
+    for (const key of ["code", "message", "correlationId", "status"]) {
+        if (body?.[key]) lines.push(key + ": " + body[key]);
     }
-
-
-    let text =
-        "HTTP " + status;
-
-
-    if (body.code) {
-
-        text +=
-            "\ncode: " +
-            body.code;
-    }
-
-
-    if (body.message) {
-
-        text +=
-            "\nmessage: " +
-            body.message;
-    }
-
-
-    if (body.correlationId) {
-
-        text +=
-            "\ncorrelationId: " +
-            body.correlationId;
-    }
-
-
-    if (body.status) {
-
-        text +=
-            "\nstatus: " +
-            body.status;
-    }
-
-
-    if (extraText) {
-
-        text +=
-            "\n" +
-            extraText;
-    }
-
-
-    element.textContent = text;
+    if (extra) lines.push(extra);
+    element.textContent = lines.join("\n");
 }
 
+function selectApplication(application) {
+    currentApplicationId = application?.id || null;
+    byId("application-id").textContent = currentApplicationId || "not created yet";
+    byId("application-status").textContent = application?.status || "-";
+}
+
+async function loadApplications() {
+    if (!roles.includes("ROLE_STUDENT") || !accessToken) return;
+    const requestToken = accessToken;
+    const result = await apiRequest("/api/v1/applications/mine");
+    if (accessToken !== requestToken) return; // Do not show stale results after logout.
+    applicationList.replaceChildren();
+    if (result.status !== 200) {
+        showResult(applicationList, result.status, result.body);
+        return;
+    }
+    applicationList.classList.remove("success", "error");
+    if (!result.body.length) {
+        applicationList.textContent = "No applications yet. Create your first one above.";
+        return;
+    }
+    for (const application of result.body) {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "application-row secondary";
+        const title = document.createElement("strong");
+        title.textContent = application.title;
+        const status = document.createElement("span");
+        status.textContent = application.status + " · " + application.businessKey;
+        row.append(title, status);
+        row.addEventListener("click", () => selectApplication(application));
+        applicationList.append(row);
+    }
+}
+
+registrationForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = registrationForm.querySelector("button[type=submit]");
+    button.disabled = true;
+    const body = Object.fromEntries(new FormData(registrationForm));
+    try {
+        const result = await apiRequest("/api/v1/auth/register", {
+            method: "POST", body, authenticated: false
+        });
+        if (result.status === 201) {
+            showResult(registrationResult, result.status, result.body,
+                "Account created. Log in below as " + result.body.username + ".");
+            registrationForm.reset();
+            byId("username").value = result.body.username;
+            byId("password").focus();
+        } else {
+            showResult(registrationResult, result.status, result.body);
+            byId("register-password").value = "";
+        }
+    } finally {
+        button.disabled = false;
+    }
+});
 
 async function loadMe() {
-
-    const result =
-        await apiRequest(
-            "/api/me"
-        );
-
-
+    const result = await apiRequest("/api/me");
     if (result.status !== 200) {
-
         accessToken = null;
         expiresIn = null;
-
-        showResult(
-            loginResult,
-            result.status,
-            result.body
-        );
-
-        return false;
+        showResult(loginResult, result.status, result.body);
+        return;
     }
-
-
-    currentUsername.textContent =
-        result.body.username;
-
-
-    const authorities =
-        result.body.authorities || [];
-
-
-    currentRole.textContent =
-        authorities.join(", ");
-
-
-    tokenExpiry.textContent =
-        expiresIn +
-        " seconds (15 minutes)";
-
-
-    loginCard.classList.add(
-        "hidden"
-    );
-
-
-    identityCard.classList.remove(
-        "hidden"
-    );
-
-
-    return true;
+    roles = result.body.authorities || [];
+    byId("current-username").textContent = result.body.username;
+    byId("current-role").textContent = roles.join(", ");
+    byId("token-expiry").textContent = expiresIn + " seconds (15 minutes)";
+    loginCard.classList.add("hidden");
+    registrationCard.classList.add("hidden");
+    identityCard.classList.remove("hidden");
+    if (roles.includes("ROLE_STUDENT")) {
+        selectApplication(null);
+        createResult.classList.add("hidden");
+        submitResult.classList.add("hidden");
+        mineCard.classList.remove("hidden");
+        await loadApplications();
+    }
 }
 
-
-loginForm.addEventListener(
-    "submit",
-    async function (event) {
-
-        event.preventDefault();
-
-
-        // A failed login must not keep an old token.
-        accessToken = null;
-        expiresIn = null;
-
-
-        const username =
-            document.getElementById(
-                "username"
-            ).value;
-
-
-        const password =
-            document.getElementById(
-                "password"
-            ).value;
-
-
-        const result =
-            await apiRequest(
-                "/api/v1/auth/login",
-                {
-                    method: "POST",
-
-                    authenticated: false,
-
-                    body: {
-                        username: username,
-                        password: password
-                    }
-                }
-            );
-
-
+loginForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    accessToken = null;
+    expiresIn = null;
+    const button = loginForm.querySelector("button[type=submit]");
+    button.disabled = true;
+    try {
+        const result = await apiRequest("/api/v1/auth/login", {
+            method: "POST", authenticated: false,
+            body: {username: byId("username").value, password: byId("password").value}
+        });
+        byId("password").value = "";
         if (result.status !== 200) {
-
-            showResult(
-                loginResult,
-                result.status,
-                result.body
-            );
-
+            showResult(loginResult, result.status, result.body);
             return;
         }
-
-
-        // Raw token exists only in this JavaScript variable.
-        // It is NOT printed and NOT stored in localStorage.
-        accessToken =
-            result.body.accessToken;
-
-        expiresIn =
-            result.body.expiresIn;
-
-
-        loginResult.classList.add(
-            "hidden"
-        );
-
-
+        accessToken = result.body.accessToken;
+        expiresIn = result.body.expiresIn;
+        loginResult.classList.add("hidden");
         await loadMe();
+    } finally {
+        button.disabled = false;
     }
-);
+});
 
-
-createButton.addEventListener(
-    "click",
-    async function () {
-
-        const uniqueKey =
-            "APP-WEB-" + Date.now();
-
-
-        const result =
-            await apiRequest(
-                "/api/v1/applications",
-                {
-                    method: "POST",
-
-                    body: {
-                        businessKey: uniqueKey,
-                        title: "Lab 5 browser demo"
-                    }
-                }
-            );
-
-
-        if (
-            result.status >= 200 &&
-            result.status < 300
-        ) {
-
-            currentApplicationId =
-                result.body.id;
-
-            currentApplicationStatus =
-                result.body.status;
-
-
-            applicationIdElement.textContent =
-                currentApplicationId;
-
-            applicationStatusElement.textContent =
-                currentApplicationStatus;
-        }
-
-
-        showResult(
-            createResult,
-            result.status,
-            result.body
-        );
+byId("create-button").addEventListener("click", async () => {
+    const title = byId("application-title").value.trim();
+    if (!title) {
+        showResult(createResult, 400, {code: "VALIDATION", message: "Enter an application title"});
+        return;
     }
-);
-
-
-submitButton.addEventListener(
-    "click",
-    async function () {
-
-        if (!currentApplicationId) {
-
-            showResult(
-                submitResult,
-                400,
-                {
-                    code: "DEMO",
-                    message:
-                        "Create an application first",
-                    correlationId:
-                        correlationId()
-                }
-            );
-
-            return;
-        }
-
-
-        const result =
-            await apiRequest(
-                "/api/v1/applications/"
-                + currentApplicationId
-                + "/submit",
-                {
-                    method: "POST"
-                }
-            );
-
-
-        if (
-            result.status >= 200 &&
-            result.status < 300
-        ) {
-
-            currentApplicationStatus =
-                result.body.status;
-
-
-            applicationStatusElement.textContent =
-                currentApplicationStatus;
-
-
-            showResult(
-                submitResult,
-                result.status,
-                result.body,
-                "Locked action succeeded."
-            );
-
-            return;
-        }
-
-
-        if (
-            result.status === 403 &&
-            accessToken
-        ) {
-
-            const readResult =
-                await apiRequest(
-                    "/api/v1/applications/"
-                    + currentApplicationId
-                );
-
-
-            if (readResult.status === 200) {
-
-                currentApplicationStatus =
-                    readResult.body.status;
-
-
-                applicationStatusElement.textContent =
-                    currentApplicationStatus;
-
-
-                showResult(
-                    submitResult,
-                    result.status,
-                    result.body,
-                    "Row unchanged. Current status: "
-                    + currentApplicationStatus
-                );
-
-                return;
-            }
-        }
-
-
-        showResult(
-            submitResult,
-            result.status,
-            result.body
-        );
+    const requestToken = accessToken;
+    const result = await apiRequest("/api/v1/applications", {
+        method: "POST", body: {businessKey: "APP-WEB-" + correlationId(), title}
+    });
+    if (accessToken !== requestToken) return;
+    if (result.status === 201) {
+        selectApplication(result.body);
+        await loadApplications();
     }
-);
+    if (accessToken === requestToken) showResult(createResult, result.status, result.body);
+});
 
-
-logoutButton.addEventListener(
-    "click",
-    function () {
-
-        // Logout means dropping the in-memory token.
-        accessToken = null;
-        expiresIn = null;
-
-
-        currentUsername.textContent = "-";
-        currentRole.textContent = "-";
-        tokenExpiry.textContent = "-";
-
-
-        identityCard.classList.add(
-            "hidden"
-        );
-
-
-        loginCard.classList.remove(
-            "hidden"
-        );
-
-
-        loginForm.reset();
-
-
-        loginResult.classList.remove(
-            "hidden",
-            "error"
-        );
-
-        loginResult.classList.add(
-            "success"
-        );
-
-        loginResult.textContent =
-            "Logged out. Token removed from memory."
-            + "\nTry Create application now to see HTTP 401.";
+byId("submit-button").addEventListener("click", async () => {
+    if (!currentApplicationId) {
+        showResult(submitResult, 400, {code: "DEMO", message: "Create or select an application first"});
+        return;
     }
-);
+    const requestToken = accessToken;
+    const targetId = currentApplicationId;
+    const url = "/api/v1/applications/" + targetId;
+    const result = await apiRequest(url + "/submit", {method: "POST"});
+    if (accessToken !== requestToken || currentApplicationId !== targetId) return;
+    if (result.status === 200) {
+        selectApplication(result.body);
+        showResult(submitResult, result.status, result.body, "Locked action succeeded.");
+    } else if (result.status === 403 && accessToken) {
+        const read = await apiRequest(url);
+        if (accessToken !== requestToken || currentApplicationId !== targetId) return;
+        if (read.status === 200) {
+            selectApplication(read.body);
+            showResult(submitResult, result.status, result.body, "Row unchanged: " + read.body.status);
+        } else {
+            showResult(submitResult, result.status, result.body);
+        }
+    } else {
+        showResult(submitResult, result.status, result.body);
+    }
+});
+
+byId("refresh-applications").addEventListener("click", loadApplications);
+byId("logout-button").addEventListener("click", () => {
+    // Keep the recruiter-to-manager Lab 5 demo; clear all student-specific data.
+    if (roles.includes("ROLE_STUDENT")) {
+        selectApplication(null);
+        createResult.classList.add("hidden");
+        submitResult.classList.add("hidden");
+    }
+    accessToken = null;
+    expiresIn = null;
+    roles = [];
+    for (const id of ["current-username", "current-role", "token-expiry"]) byId(id).textContent = "-";
+    applicationList.replaceChildren();
+    identityCard.classList.add("hidden");
+    mineCard.classList.add("hidden");
+    loginCard.classList.remove("hidden");
+    registrationCard.classList.remove("hidden");
+    loginForm.reset();
+    registrationResult.classList.add("hidden");
+    showResult(loginResult, 200, {}, "Logged out. Token removed from memory.");
+});
