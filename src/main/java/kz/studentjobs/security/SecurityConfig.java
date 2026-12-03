@@ -106,7 +106,8 @@ public class SecurityConfig {
 
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/api/v1/auth/login"
+                                "/api/v1/auth/login",
+                                "/api/v1/auth/register"
                         )
                         .permitAll()
 
@@ -137,6 +138,15 @@ public class SecurityConfig {
                         )
                         .hasRole("MANAGER")
 
+                        .requestMatchers(HttpMethod.GET, "/api/v1/applications/mine")
+                        .hasRole("STUDENT")
+
+                        .requestMatchers(HttpMethod.POST, "/api/v1/applications")
+                        .hasAnyRole("STUDENT", "RECRUITER", "MANAGER")
+
+                        .requestMatchers(HttpMethod.GET, "/api/v1/applications/*")
+                        .hasAnyRole("STUDENT", "RECRUITER", "MANAGER")
+
                         .requestMatchers(
                                 "/api/v1/**"
                         )
@@ -149,6 +159,7 @@ public class SecurityConfig {
                                 "/api/me"
                         )
                         .hasAnyRole(
+                                "STUDENT",
                                 "RECRUITER",
                                 "MANAGER"
                         )

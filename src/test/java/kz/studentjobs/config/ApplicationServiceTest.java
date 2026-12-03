@@ -4,6 +4,7 @@ import kz.studentjobs.domain.ApplicationId;
 import kz.studentjobs.domain.ApplicationNotificationPort;
 import kz.studentjobs.domain.ApplicationRule;
 import kz.studentjobs.persistence.ApplicationJpa;
+import kz.studentjobs.persistence.StudentAccountJpa;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,6 +26,9 @@ class ApplicationServiceTest {
 
     @Mock
     private ApplicationNotificationPort notifications;
+
+    @Mock
+    private StudentAccountJpa students;
 
     @InjectMocks
     private ApplicationService service;

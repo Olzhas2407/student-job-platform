@@ -8,6 +8,10 @@ import kz.studentjobs.domain.ApplicationStatus;
 import kz.studentjobs.domain.DuplicateApplication;
 import kz.studentjobs.persistence.ApplicationEntity;
 import kz.studentjobs.persistence.ApplicationJpa;
+import kz.studentjobs.persistence.StudentAccountJpa;
+import kz.studentjobs.persistence.StudentAccountEntity;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import java.util.List;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -24,15 +28,18 @@ public class ApplicationService {
     private final ApplicationRule rules;
     private final ApplicationJpa applications;
     private final ApplicationNotificationPort notifications;
+    private final StudentAccountJpa students;
 
     public ApplicationService(
             ApplicationRule rules,
             ApplicationJpa applications,
-            ApplicationNotificationPort notifications
+            ApplicationNotificationPort notifications,
+            StudentAccountJpa students
     ) {
         this.rules = rules;
         this.applications = applications;
         this.notifications = notifications;
+        this.students = students;
     }
 
     public ApplicationStatus move(
@@ -49,13 +56,24 @@ public class ApplicationService {
             String businessKey,
             String title
     ) {
+        return create(id, businessKey, title, null);
+    }
+
+    @Transactional
+    public ApplicationDetails registerForStudent(ApplicationId id, String businessKey,
+                                                  String title, String username) {
+        return create(id, businessKey, title, studentId(username));
+    }
+
+    private ApplicationDetails create(ApplicationId id, String businessKey, String title, UUID studentId) {
         try {
             ApplicationEntity entity =
                     new ApplicationEntity(
                             id.asUuid(),
                             businessKey,
                             ApplicationStatus.DRAFT.name(),
-                            title
+                            title,
+                            studentId
                     );
 
             applications.insert(entity);
@@ -87,6 +105,32 @@ public class ApplicationService {
                 entity.getStatus(),
                 entity.getTitle()
         );
+    }
+
+    @Transactional(readOnly = true)
+    public ApplicationDetails findByIdForStudent(UUID id, String username) {
+        UUID studentId = studentId(username);
+        ApplicationEntity entity = applications.findById(id)
+                .filter(application -> studentId.equals(application.getStudentId()))
+                .orElseThrow(() -> new ApplicationNotFound(id));
+        return toDetails(entity);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ApplicationDetails> findForStudent(String username) {
+        return applications.findByStudentId(studentId(username))
+                .stream().map(ApplicationService::toDetails).toList();
+    }
+
+    private UUID studentId(String username) {
+        return students.findByUsername(StudentAccountService.normalizeUsername(username))
+                .map(StudentAccountEntity::getId)
+                .orElseThrow(() -> new UsernameNotFoundException("Account not found"));
+    }
+
+    private static ApplicationDetails toDetails(ApplicationEntity entity) {
+        return new ApplicationDetails(entity.getId(), entity.getBusinessKey(),
+                entity.getStatus(), entity.getTitle());
     }
 
     @Transactional

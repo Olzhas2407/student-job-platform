@@ -24,6 +24,9 @@ public class ApplicationEntity {
     @Column(nullable = false)
     private String title;
 
+    @Column(name = "student_id")
+    private UUID studentId;
+
     @Column(
             name = "created_at",
             insertable = false,
@@ -40,10 +43,20 @@ public class ApplicationEntity {
             String status,
             String title
     ) {
+        this(id, businessKey, status, title, null);
+    }
+
+    public ApplicationEntity(UUID id, String businessKey, String status,
+                             String title, UUID studentId) {
         this.id = id;
+        this.studentId = studentId;
         this.businessKey = businessKey;
         this.status = status;
         this.title = title;
+    }
+
+    public UUID getStudentId() {
+        return studentId;
     }
 
     public UUID getId() {

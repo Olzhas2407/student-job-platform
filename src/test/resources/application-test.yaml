@@ -1,0 +1,6 @@
+# Keep destructive integration tests away from the development database.
+spring:
+  datasource:
+    url: ${CSS_TEST_DB_URL:jdbc:postgresql://localhost:5432/student_jobs_test}
+    username: ${CSS_DB_USER:css}
+    password: ${CSS_DB_PASSWORD:css}

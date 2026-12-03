@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.security.core.Authentication;
 import java.net.URI;
 import java.util.UUID;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/applications")
@@ -43,16 +44,16 @@ public class ApplicationController {
     })
     @PostMapping
     public ResponseEntity<ApplicationResponse> create(
-            @Valid @RequestBody CreateApplicationRequest request
+            @Valid @RequestBody CreateApplicationRequest request,
+            Authentication authentication
     ) {
 
         ApplicationId id = ApplicationId.newId();
 
-        ApplicationDetails created = service.register(
-                id,
-                request.businessKey(),
-                request.title()
-        );
+        // The owner is derived from the signed JWT, never from the request body.
+        ApplicationDetails created = isStudent(authentication)
+                ? service.registerForStudent(id, request.businessKey(), request.title(), authentication.getName())
+                : service.register(id, request.businessKey(), request.title());
 
         ApplicationResponse response = toResponse(created);
 
@@ -78,16 +79,29 @@ public class ApplicationController {
     })
     @GetMapping("/{id}")
     public ResponseEntity<ApplicationResponse> getById(
-            @PathVariable UUID id
+            @PathVariable UUID id,
+            Authentication authentication
     ) {
 
-        ApplicationDetails application =
-                service.findById(id);
+        ApplicationDetails application = isStudent(authentication)
+                ? service.findByIdForStudent(id, authentication.getName())
+                : service.findById(id);
 
         return ResponseEntity.ok(
                 toResponse(application)
         );
     }
+    @Operation(summary = "List the current student's applications")
+    @GetMapping("/mine")
+    public List<ApplicationResponse> mine(Authentication authentication) {
+        return service.findForStudent(authentication.getName()).stream().map(this::toResponse).toList();
+    }
+
+    private boolean isStudent(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_STUDENT"));
+    }
+
     @Operation(summary = "Submit application")
     @ApiResponses({
             @ApiResponse(

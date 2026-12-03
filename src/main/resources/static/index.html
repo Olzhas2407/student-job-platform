@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Student Jobs Security</title>
+    <title>Student Jobs | Student Portal</title>
 
     <link rel="stylesheet" href="/styles.css">
     <link rel="icon" href="data:,">
@@ -15,15 +15,16 @@
 <main class="container">
 
     <section class="hero">
-        <p class="eyebrow">CSS-3008 · Lab 5</p>
+        <p class="eyebrow">Student employment portal</p>
 
         <h1>Student Jobs</h1>
 
         <p>
-            JWT authentication and role-based access control
+            Create a student account, manage your job applications and track their status.
         </p>
 
         <div class="role-list">
+            <span class="role">STUDENT</span>
             <span class="role">RECRUITER</span>
             <span class="role senior">MANAGER</span>
         </div>
@@ -58,6 +59,33 @@
 
     </section>
 
+
+    <section class="card" id="registration-card">
+        <h2>Create a student account</h2>
+        <p class="muted">Your account is saved in PostgreSQL. You can log in again later.</p>
+
+        <form id="registration-form">
+            <label>Full name
+                <input id="register-full-name" name="fullName" autocomplete="name"
+                       required maxlength="120">
+            </label>
+            <label>Username
+                <input id="register-username" name="username" autocomplete="username"
+                       required minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]{3,32}">
+            </label>
+            <label>Email
+                <input id="register-email" name="email" type="email" autocomplete="email"
+                       required maxlength="254">
+            </label>
+            <label>Password (at least 8 characters)
+                <input id="register-password" name="password" type="password"
+                       autocomplete="new-password" required minlength="8" maxlength="72">
+            </label>
+            <button type="submit">Register as student</button>
+        </form>
+
+        <div id="registration-result" class="result hidden" role="status"></div>
+    </section>
 
     <section class="card" id="login-card">
 
@@ -180,11 +208,15 @@
         <h2>Allowed API call</h2>
 
         <p>
-            Both RECRUITER and MANAGER may create an application.
-            Without a token this call returns 401.
+            Students can create and view their own applications.
+            Staff can create applications too. Without a token this call returns 401.
         </p>
 
 
+        <label>
+            Job / application title
+            <input id="application-title" value="Part-time student job" required maxlength="120">
+        </label>
         <button
                 id="create-button"
                 type="button"
@@ -201,6 +233,17 @@
     </section>
 
 
+    <section class="card hidden" id="my-applications-card">
+        <div class="card-heading">
+            <div>
+                <h2>My applications</h2>
+                <p class="muted">Only applications belonging to your student account.</p>
+            </div>
+            <button id="refresh-applications" class="secondary" type="button">Refresh</button>
+        </div>
+        <div id="my-applications" class="application-list" role="status"></div>
+    </section>
+
     <section class="card locked">
 
         <h2>Locked action</h2>
@@ -210,7 +253,7 @@
         </p>
 
         <p>
-            RECRUITER → 403<br>
+            STUDENT / RECRUITER → 403<br>
             MANAGER → success
         </p>
 

@@ -1,15 +1,13 @@
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/css
-    username: css
-    password: css
+    url: ${CSS_DB_URL:jdbc:postgresql://localhost:5432/student_jobs}
+    username: ${CSS_DB_USER:css}
+    password: ${CSS_DB_PASSWORD:css}
 
 app:
   downstream:
     base-url: http://localhost:9090
     timeout: 2s
-
-
   jwt:
-    secret: student-jobs-lab5-secret-key-2026-very-long
+    secret: ${CSS_JWT_SECRET:student-jobs-lab5-secret-key-2026-very-long}
     issuer: student-jobs
