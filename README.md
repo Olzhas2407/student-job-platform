@@ -80,7 +80,7 @@ and use `CSS_TEST_DB_URL` (defaults to the separate test database).
 Do not point the test URL at a database with real data: the existing rollback
 tests delete rows in the test schema.
 
-Run `mvn verify` and `mvn spring-boot:run`. Flyway applies the untouched V1
+Run `mvn verify` and `mvn install`, then `mvn -pl app spring-boot:run`. Flyway applies the untouched V1
 migration and the new V2 migration. V2 creates `student_account` and adds
 `job_application.student_id` as a nullable foreign key. Staff-created / legacy
 applications can have no student owner. Hibernate still validates the schema.
@@ -186,7 +186,7 @@ observations. Only health and info are exposed; metrics, env and heapdump are 40
 Start the usual dev Spring Boot application, then in a second terminal run:
 
 ```powershell
-python src/test/resources/mock_hr.py --mode success
+python app/src/test/resources/mock_hr.py --mode success
 ```
 
 This test-only mock is not a second product/service to deploy, and isn't part of
@@ -296,7 +296,7 @@ Components:
 The vacancy component could become a separate service
 in the future if independent scaling becomes necessary.
 
-The current build uses one Maven module.
+The project uses two Maven modules: domain and app.
 
 ## Role-based portals
 
@@ -334,7 +334,6 @@ HR checks and preserves the original DRAFT status.
 
 - Free Render instances may have cold-start delays.
 - Local and production databases contain separate data.
-- The current build uses one Maven module instead of two.
 - Production HR integration requires an approved endpoint.
 - Public registration is for educational demonstration.
 
@@ -343,3 +342,48 @@ HR checks and preserves the original DRAFT status.
 The project is frozen before the final defense.
 Only bug fixes, configuration corrections and
 documentation updates are permitted.
+
+## Maven multi-module architecture
+
+The project consists of two Maven modules:
+
+- domain: pure Java 21 business logic, policies, rules, ports and exceptions.
+- app: Spring Boot, REST API, Security, PostgreSQL, Flyway and frontend.
+
+The parent POM manages both modules.
+The app module depends on domain, but domain does not depend on app.
+The domain module has no Spring dependencies.
+
+### Build and test
+
+    mvn clean verify
+
+### Verify domain independence
+
+    mvn -pl domain clean test
+    mvn -pl domain dependency:tree
+
+### Run locally
+
+    mvn install
+    mvn -pl app spring-boot:run
+
+### Test results
+
+- Domain: 8 tests passed.
+- App: 39 tests passed.
+- Total: 47 tests passed.
+- Failures: 0.
+- Errors: 0.
+- Skipped: 0.
+
+### Docker
+
+    docker build -t student-jobs:multimodule .
+
+The multi-stage Dockerfile builds both Maven modules
+and packages them into one executable Spring Boot JAR.
+
+The deployment remains one Render web service
+and one PostgreSQL database.
+

@@ -56,10 +56,25 @@
 https://student-jobs-mfq6.onrender.com/
 
 ### Known limitations
-- Single Maven module.
 - Free-tier cold starts.
 - External production HR endpoint not configured.
 
 ### Freeze
 Bug fixes, configuration corrections and documentation only
 until the final defense.
+
+### Maven architecture
+
+- Introduced a parent Maven POM.
+- Separated the project into domain and app modules.
+- Domain module contains pure Java business logic.
+- Domain dependency tree contains no Spring dependencies.
+- Domain tests: 8/8 passed.
+- Application tests: 39/39 passed.
+- Total: 47/47 tests passed.
+- Updated Dockerfile for multi-module builds.
+- Docker image built successfully.
+- Local production container verified.
+- Business logic and database schema remain unchanged.
+- No new features, endpoints, roles or database tables.
+

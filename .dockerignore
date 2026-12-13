@@ -1,7 +1,10 @@
 target
+**/target
 .git
 .idea
 .env
 .env.*
+**/.env
+**/.env.*
 *.md
 *.patch
