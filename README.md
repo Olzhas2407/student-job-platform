@@ -114,11 +114,10 @@ missing/invalid JWT returns 401, and a student attempting a manager-only action
 returns 403. Reading another student's application returns 404. The server
 derives ownership from the authenticated JWT, not a user-supplied owner ID.
 
-The existing recruiter and manager classroom users remain in the dev profile
-only. In production configure a strong random `CSS_JWT_SECRET` and real
-database credentials. Public registration is intended for local classroom use;
-for internet deployment add email verification, request throttling, TLS, and a
-production staff provisioning process.
+Classroom staff credentials are available only in dev.
+Production staff accounts use separate passwords supplied
+through environment variables. Public registration is
+intended for educational demonstration.
 
 ### Inspect persistence in pgAdmin
 
@@ -246,15 +245,101 @@ docker exec student-jobs whoami
 Expected: health 200 with {"status":"UP"}; env, metrics and heapdump 404;
 whoami prints app. Record the actual result before freezing.
 
-### CI, then freeze
 
-GitHub Actions runs `mvn -B -ntp verify` on push and pull request with Temurin 21
-and a PostgreSQL 16 service. The runner database is student_jobs_test, not the
-development database. No deploy job, no public hosting, no image publication.
+### CI/CD and production deployment
 
-Workflow: https://github.com/Olzhas2407/student-job-platform/actions/workflows/ci.yml
+GitHub Actions runs mvn -B -ntp verify on every push
+and pull request using Temurin 21 and PostgreSQL 16.
 
-Green verify run: https://github.com/Olzhas2407/student-job-platform/actions/runs/47147833429
-Replace this line with the exact successful run URL after CI completes.
-After local container health is 200 and the Actions run is green, the project
-is frozen until the week 15 defense; bug fixes and documentation only.
+The deploy job runs only after successful verification
+and only on a push to the master branch.
+
+Deployment is triggered through a Render Deploy Hook
+stored in GitHub Actions Secrets as RENDER_DEPLOY_HOOK.
+Automatic deployment on Render is disabled.
+
+## Production
+
+- Platform: Render
+- Runtime: Docker
+- Java: 21
+- Spring Boot: 3.4.13
+- Database: PostgreSQL 16
+- Profile: prod
+- Public application: https://student-jobs-mfq6.onrender.com/
+- Health: https://student-jobs-mfq6.onrender.com/actuator/health
+- Swagger: https://student-jobs-mfq6.onrender.com/swagger-ui/index.html
+- First database migrations: 2026-12-13
+
+GitHub Actions:
+https://github.com/Olzhas2407/student-job-platform/actions
+
+Successful CI/CD: workflow run #8, commit 95ef90b.
+
+Production credentials are configured through environment
+variables and are not committed to Git.
+
+## Architecture
+
+Student Jobs is a layered monolithic Spring Boot application
+with one PostgreSQL database and an external HR integration.
+
+Components:
+- Domain: business rules, statuses and outbound ports.
+- Handler: REST controllers and error handling.
+- Config: application services and configuration.
+- Persistence: PostgreSQL, JPA and JDBC.
+- Security: JWT, BCrypt and role-based authorization.
+- Client: external HR integration using RestClient.
+- Frontend: HTML, CSS and JavaScript.
+
+The vacancy component could become a separate service
+in the future if independent scaling becomes necessary.
+
+The current build uses one Maven module.
+
+## Role-based portals
+
+| Role | Responsibilities |
+|---|---|
+| STUDENT | Browse vacancies, submit questionnaires, track own applications |
+| RECRUITER | Publish and manage own vacancies |
+| MANAGER | Review student applications and submit them to HR |
+
+Flyway V3 introduces vacancies and student questionnaires.
+
+## Production authentication
+
+Development staff accounts use classroom credentials.
+
+Production staff credentials are supplied through
+CSS_MANAGER_PASSWORD and CSS_RECRUITER_PASSWORD.
+
+Passwords are hashed using BCrypt. JWT signing secrets
+and database credentials are supplied through environment
+variables.
+
+## HR integration limitation
+
+The local HR mock is a test fixture, not a deployed service.
+
+Successful submission and timeout scenarios can be
+demonstrated locally using the mock.
+
+Until an approved external HR endpoint is configured,
+the production application returns HTTP 503 for unavailable
+HR checks and preserves the original DRAFT status.
+
+## Known limitations
+
+- Free Render instances may have cold-start delays.
+- Local and production databases contain separate data.
+- The current build uses one Maven module instead of two.
+- Production HR integration requires an approved endpoint.
+- Public registration is for educational demonstration.
+
+## Feature freeze
+
+The project is frozen before the final defense.
+Only bug fixes, configuration corrections and
+documentation updates are permitted.
