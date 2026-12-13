@@ -99,6 +99,17 @@ public class ApplicationService {
 
     @Transactional(readOnly = true)
     public ApplicationDetails findById(UUID id) {
+        // portal recruiter visibility: student applications are manager-only for staff.
+        var portalAuth = org.springframework.security.core.context.SecurityContextHolder
+                .getContext().getAuthentication();
+        if (portalAuth != null && portalAuth.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_RECRUITER"))) {
+            return applications.findById(id)
+                    .filter(application -> application.getStudentId() == null)
+                    .map(ApplicationService::toDetails)
+                    .orElseThrow(() -> new ApplicationNotFound(id));
+        }
+
 
         ApplicationEntity entity = applications.findById(id)
                 .orElseThrow(() -> new ApplicationNotFound(id));

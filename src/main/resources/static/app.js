@@ -1,224 +1,39 @@
-// The JWT is held in memory only. Never print or persist it in the browser.
-let accessToken = null;
-let expiresIn = null;
-let currentApplicationId = null;
-let roles = [];
-
-const byId = id => document.getElementById(id);
-const loginForm = byId("login-form");
-const registrationForm = byId("registration-form");
-const loginCard = byId("login-card");
-const registrationCard = byId("registration-card");
-const identityCard = byId("identity-card");
-const mineCard = byId("my-applications-card");
-const loginResult = byId("login-result");
-const registrationResult = byId("registration-result");
-const createResult = byId("create-result");
-const submitResult = byId("submit-result");
-const applicationList = byId("my-applications");
-
-function correlationId() {
-    return window.crypto?.randomUUID?.() || "web-" + Date.now();
+'use strict';
+const $ = id => document.getElementById(id);
+const PORTAL = '/api/v1/portal';
+let token = null, role = null, page = null, epoch = 0, view = 0;
+const correlation = () => globalThis.crypto?.randomUUID?.() || `web-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const el = (tag, cls, content) => { const n = document.createElement(tag); if(cls) n.className=cls; if(content!==undefined) n.textContent=String(content); return n; };
+const button = (label, cls, action) => { const n=el('button',`btn ${cls}`,label); n.type='button'; n.addEventListener('click',action); return n; };
+const info = (id, text, bad=false) => { const n=$(id); n.hidden=!text; n.textContent=text||''; n.classList.toggle('error',bad); };
+const success = r => r.status>=200 && r.status<300;
+const errorText = r => `${r.body?.message || 'Request failed'}${r.status ? ` (HTTP ${r.status})` : ''}${r.body?.correlationId ? ` · Reference: ${r.body.correlationId}` : ''}`;
+async function api(path, method='GET', body=undefined, auth=true) {
+  const headers={'X-Correlation-Id':correlation()};
+  if(body!==undefined) headers['Content-Type']='application/json';
+  if(auth&&token) headers.Authorization=`Bearer ${token}`;
+  try { const res=await fetch(path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'}); let data={}; try {data=await res.json()} catch {} return {status:res.status,body:data}; }
+  catch { return {status:0,body:{message:'Cannot reach the server. Check that it is running.'}}; }
 }
-
-async function apiRequest(url, {method = "GET", body = null, authenticated = true} = {}) {
-    const headers = {"X-Correlation-Id": correlationId()};
-    if (body !== null) headers["Content-Type"] = "application/json";
-    if (authenticated && accessToken) headers.Authorization = "Bearer " + accessToken;
-    try {
-        const response = await fetch(url, {
-            method, headers, body: body === null ? null : JSON.stringify(body)
-        });
-        let responseBody = {};
-        try { responseBody = await response.json(); } catch (ignored) {}
-        return {status: response.status, body: responseBody};
-    } catch (ignored) {
-        return {status: 0, body: {code: "NETWORK", message: "Cannot reach the server."}};
-    }
-}
-
-function showResult(element, status, body, extra = "") {
-    element.classList.remove("hidden", "success", "error");
-    element.classList.add(status >= 200 && status < 300 ? "success" : "error");
-    const lines = [status ? "HTTP " + status : "Connection failed"];
-    for (const key of ["code", "message", "correlationId", "status"]) {
-        if (body?.[key]) lines.push(key + ": " + body[key]);
-    }
-    if (extra) lines.push(extra);
-    element.textContent = lines.join("\n");
-}
-
-function selectApplication(application) {
-    currentApplicationId = application?.id || null;
-    byId("application-id").textContent = currentApplicationId || "not created yet";
-    byId("application-status").textContent = application?.status || "-";
-}
-
-async function loadApplications() {
-    if (!roles.includes("ROLE_STUDENT") || !accessToken) return;
-    const requestToken = accessToken;
-    const result = await apiRequest("/api/v1/applications/mine");
-    if (accessToken !== requestToken) return; // Do not show stale results after logout.
-    applicationList.replaceChildren();
-    if (result.status !== 200) {
-        showResult(applicationList, result.status, result.body);
-        return;
-    }
-    applicationList.classList.remove("success", "error");
-    if (!result.body.length) {
-        applicationList.textContent = "No applications yet. Create your first one above.";
-        return;
-    }
-    for (const application of result.body) {
-        const row = document.createElement("button");
-        row.type = "button";
-        row.className = "application-row secondary";
-        const title = document.createElement("strong");
-        title.textContent = application.title;
-        const status = document.createElement("span");
-        status.textContent = application.status + " · " + application.businessKey;
-        row.append(title, status);
-        row.addEventListener("click", () => selectApplication(application));
-        applicationList.append(row);
-    }
-}
-
-registrationForm.addEventListener("submit", async event => {
-    event.preventDefault();
-    const button = registrationForm.querySelector("button[type=submit]");
-    button.disabled = true;
-    const body = Object.fromEntries(new FormData(registrationForm));
-    try {
-        const result = await apiRequest("/api/v1/auth/register", {
-            method: "POST", body, authenticated: false
-        });
-        if (result.status === 201) {
-            showResult(registrationResult, result.status, result.body,
-                "Account created. Log in below as " + result.body.username + ".");
-            registrationForm.reset();
-            byId("username").value = result.body.username;
-            byId("password").focus();
-        } else {
-            showResult(registrationResult, result.status, result.body);
-            byId("register-password").value = "";
-        }
-    } finally {
-        button.disabled = false;
-    }
-});
-
-async function loadMe() {
-    const result = await apiRequest("/api/me");
-    if (result.status !== 200) {
-        accessToken = null;
-        expiresIn = null;
-        showResult(loginResult, result.status, result.body);
-        return;
-    }
-    roles = result.body.authorities || [];
-    byId("current-username").textContent = result.body.username;
-    byId("current-role").textContent = roles.join(", ");
-    byId("token-expiry").textContent = expiresIn + " seconds (15 minutes)";
-    loginCard.classList.add("hidden");
-    registrationCard.classList.add("hidden");
-    identityCard.classList.remove("hidden");
-    if (roles.includes("ROLE_STUDENT")) {
-        selectApplication(null);
-        createResult.classList.add("hidden");
-        submitResult.classList.add("hidden");
-        mineCard.classList.remove("hidden");
-        await loadApplications();
-    }
-}
-
-loginForm.addEventListener("submit", async event => {
-    event.preventDefault();
-    accessToken = null;
-    expiresIn = null;
-    const button = loginForm.querySelector("button[type=submit]");
-    button.disabled = true;
-    try {
-        const result = await apiRequest("/api/v1/auth/login", {
-            method: "POST", authenticated: false,
-            body: {username: byId("username").value, password: byId("password").value}
-        });
-        byId("password").value = "";
-        if (result.status !== 200) {
-            showResult(loginResult, result.status, result.body);
-            return;
-        }
-        accessToken = result.body.accessToken;
-        expiresIn = result.body.expiresIn;
-        loginResult.classList.add("hidden");
-        await loadMe();
-    } finally {
-        button.disabled = false;
-    }
-});
-
-byId("create-button").addEventListener("click", async () => {
-    const title = byId("application-title").value.trim();
-    if (!title) {
-        showResult(createResult, 400, {code: "VALIDATION", message: "Enter an application title"});
-        return;
-    }
-    const requestToken = accessToken;
-    const result = await apiRequest("/api/v1/applications", {
-        method: "POST", body: {businessKey: "APP-WEB-" + correlationId(), title}
-    });
-    if (accessToken !== requestToken) return;
-    if (result.status === 201) {
-        selectApplication(result.body);
-        await loadApplications();
-    }
-    if (accessToken === requestToken) showResult(createResult, result.status, result.body);
-});
-
-byId("submit-button").addEventListener("click", async () => {
-    if (!currentApplicationId) {
-        showResult(submitResult, 400, {code: "DEMO", message: "Create or select an application first"});
-        return;
-    }
-    const requestToken = accessToken;
-    const targetId = currentApplicationId;
-    const url = "/api/v1/applications/" + targetId;
-    const result = await apiRequest(url + "/submit", {method: "POST"});
-    if (accessToken !== requestToken || currentApplicationId !== targetId) return;
-    if (result.status === 200) {
-        selectApplication(result.body);
-        showResult(submitResult, result.status, result.body, "Locked action succeeded.");
-    } else if ([403, 422, 503].includes(result.status) && accessToken) {
-        const read = await apiRequest(url);
-        if (accessToken !== requestToken || currentApplicationId !== targetId) return;
-        if (read.status === 200) {
-            selectApplication(read.body);
-            showResult(submitResult, result.status, result.body, "Row unchanged: " + read.body.status);
-        } else {
-            showResult(submitResult, result.status, result.body);
-        }
-    } else {
-        showResult(submitResult, result.status, result.body);
-    }
-});
-
-byId("refresh-applications").addEventListener("click", loadApplications);
-byId("logout-button").addEventListener("click", () => {
-    // Keep the recruiter-to-manager Lab 5 demo; clear all student-specific data.
-    if (roles.includes("ROLE_STUDENT")) {
-        selectApplication(null);
-        createResult.classList.add("hidden");
-        submitResult.classList.add("hidden");
-    }
-    accessToken = null;
-    expiresIn = null;
-    roles = [];
-    for (const id of ["current-username", "current-role", "token-expiry"]) byId(id).textContent = "-";
-    applicationList.replaceChildren();
-    identityCard.classList.add("hidden");
-    mineCard.classList.add("hidden");
-    loginCard.classList.remove("hidden");
-    registrationCard.classList.remove("hidden");
-    loginForm.reset();
-    registrationResult.classList.add("hidden");
-    showResult(loginResult, 200, {}, "Logged out. Token removed from memory.");
-});
+const formData = f => Object.fromEntries(new FormData(f));
+function formMode(register){$('login-form').hidden=register;$('register-form').hidden=!register;$('login-tab').classList.toggle('active',!register);$('register-tab').classList.toggle('active',register);$('auth-title').textContent=register?'Create your student account':'Sign in to your account';$('auth-subtitle').textContent=register?'Find your first opportunity.':'Your next opportunity is waiting.';info('auth-message','')}
+$('login-tab').onclick=()=>formMode(false);$('register-tab').onclick=()=>formMode(true);
+$('register-form').onsubmit=async e=>{ e.preventDefault(); const f=e.currentTarget, b=f.querySelector('button[type=submit]');b.disabled=true;info('auth-message','');try{const values=formData(f);const r=await api('/api/v1/auth/register','POST',values,false);if(!success(r)){info('auth-message',errorText(r),true);return;}f.reset();formMode(false);$('login-form').elements.username.value=values.username;info('auth-message','Account created. Sign in to continue.');}finally{b.disabled=false;} };
+$('login-form').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button[type=submit]');b.disabled=true;info('auth-message','');try{const r=await api('/api/v1/auth/login','POST',formData(f),false);f.elements.password.value='';if(!success(r)||!r.body.accessToken){info('auth-message',errorText(r),true);return;}token=r.body.accessToken;const me=await api('/api/me');if(!success(me)){token=null;info('auth-message',errorText(me),true);return;}role=['MANAGER','RECRUITER','STUDENT'].find(x=>me.body.authorities?.includes(`ROLE_${x}`));if(!role){token=null;info('auth-message','This account has no workspace access.',true);return;}epoch++;$('user-label').textContent=me.body.username;$('role-label').textContent=role;$('guest').hidden=true;$('guest-label').hidden=true;$('session').hidden=false;$('dashboard').hidden=false;buildNav();await openPage(role==='STUDENT'?'catalog':role==='RECRUITER'?'owned':'all');}finally{b.disabled=false;}};
+function logout(message=''){epoch++;view++;token=null;role=null;page=null;if($('modal').open)$('modal').close();$('modal-content').replaceChildren();$('content').replaceChildren();$('navigation').replaceChildren();$('user-label').textContent='';$('role-label').textContent='';$('dashboard').hidden=true;$('session').hidden=true;$('guest').hidden=false;$('guest-label').hidden=false;$('login-form').reset();$('register-form').reset();formMode(false);info('notice','');if(message)info('auth-message',message,true);}
+$('logout').onclick=()=>logout();$('refresh').onclick=()=>openPage(page);$('modal-close').onclick=()=>$('modal').close();$('modal').addEventListener('close',()=>$('modal-content').replaceChildren());
+const pages={catalog:['Find a job','Explore open vacancies and apply with your student profile.'],mine:['My applications','Follow your applications from draft to submission.'],owned:['My vacancies','Create and manage your published job opportunities.'],all:['Student applications','Review all applications and submit eligible students to HR.']};
+function buildNav(){const nav=$('navigation');nav.replaceChildren();for(const [p,label] of role==='STUDENT'?[['catalog','◈  Vacancies'],['mine','▤  My applications']]:role==='RECRUITER'?[['owned','▤  My vacancies']]:[['all','▤  All applications']]){const b=button(label,'',()=>openPage(p));b.className='nav-btn';b.dataset.page=p;nav.append(b);}}
+async function openPage(next, keepNotice=false){if(!token||!pages[next])return;page=next;const session=epoch,current=++view;$('workspace-label').textContent=role+' WORKSPACE';$('page-title').textContent=pages[page][0];$('page-description').textContent=pages[page][1];for(const b of $('navigation').children)b.classList.toggle('active',b.dataset.page===page);if(!keepNotice)info('notice','');const target=$('content');target.replaceChildren(el('div','empty','Loading…'));const path={catalog:'/vacancies',mine:'/my-applications',owned:'/my-vacancies',all:'/applications'}[next];const r=await api(PORTAL+path);if(session!==epoch||current!==view)return;if(r.status===401){logout('Session expired. Please sign in again.');return;}target.replaceChildren();if(!success(r)||!Array.isArray(r.body)){target.append(el('div','empty',errorText(r)));return;}if(next==='catalog'||next==='owned')renderVacancies(r.body,next==='owned');else renderApplications(r.body,next==='all');}
+function modal(kicker,title,body){$('modal-kicker').textContent=kicker;$('modal-title').textContent=title;$('modal-content').replaceChildren(body);$('modal').showModal();}
+function field(name,label,attrs={},area=false){const l=el('label','',label),i=document.createElement(area?'textarea':'input');i.name=name;i.required=true;for(const [k,v] of Object.entries(attrs))i.setAttribute(k,v);l.append(i);return l;}
+function stats(items){const r=el('div','stats');for(const [label,num] of items){const s=el('div','stat');s.append(el('span','',label),el('strong','',num));r.append(s);}return r;}
+function statusPill(s){return el('span','pill '+String(s||'').toLowerCase(),s||'—');}
+function renderVacancies(rows,owned){const c=$('content');c.append(stats([[owned?'Your vacancies':'Open opportunities',rows.length],['Active',rows.filter(x=>x.active).length],['Closed',rows.filter(x=>!x.active).length]]));const tools=el('div','toolbar'),search=el('input');search.type='search';search.placeholder='Search by job, company or city';search.setAttribute('aria-label','Search vacancies');tools.append(search);if(owned)tools.append(button('+ New vacancy','primary',createVacancy));c.append(tools);const list=el('div','cards');c.append(list);const draw=()=>{list.replaceChildren();const q=search.value.toLowerCase();const filtered=rows.filter(v=>[v.title,v.company,v.location].some(x=>String(x||'').toLowerCase().includes(q)));if(!filtered.length){list.append(el('div','empty',owned?'No vacancies found. Create your first vacancy.':'No matching vacancies. Check again later.'));return;}for(const v of filtered){const card=el('article','job-card'),top=el('div','job-top');top.append(el('span','company-icon',String(v.company||'SJ').slice(0,2).toUpperCase()),statusPill(v.active?'Open':'Closed'));card.append(top,el('h3','',v.title),el('div','job-meta',`${v.company} · ${v.location}`),el('div','salary',v.salary),el('p','job-desc',v.description));if(owned){if(v.active)card.append(button('Close vacancy','secondary',()=>confirmClose(v)));}else card.append(button('Apply now','primary',()=>applyForm(v)));list.append(card);}};search.oninput=draw;draw();}
+function createVacancy(){const f=el('form','form-grid');f.append(field('title','Job title',{maxlength:120,placeholder:'Warehouse assistant'}),field('company','Company',{maxlength:120,placeholder:'Company name'}),field('location','City / location',{maxlength:120}),field('salary','Salary / rate',{maxlength:80,placeholder:'€15 / hour'}));const d=field('description','Job description',{maxlength:2000,rows:5},true);d.classList.add('wide');f.append(d);const notice=el('p','notice wide');notice.hidden=true;f.append(notice);const b=el('button','btn primary wide','Publish vacancy');b.type='submit';f.append(b);f.onsubmit=async e=>{e.preventDefault();await modalSubmit(f,b,notice,PORTAL+'/vacancies',formData(f),'Vacancy published.');};modal('RECRUITER','Publish a vacancy',f);}
+function applyForm(v){const f=el('form','form-grid');const summary=el('p','muted wide',`${v.company} · ${v.location} · ${v.salary}`);f.append(summary,field('university','University',{maxlength:150}),field('studyYear','Year of study',{type:'number',min:1,max:7,step:1}),field('phone','Phone',{type:'tel',maxlength:40,placeholder:'+7 ...'}));const motivation=field('motivation','Motivation / experience',{maxlength:1500,rows:5,placeholder:'Tell us about your experience and availability.'},true);motivation.classList.add('wide');f.append(motivation);const notice=el('p','notice wide');notice.hidden=true;f.append(notice);const b=el('button','btn primary wide','Send application');b.type='submit';f.append(b);f.onsubmit=async e=>{e.preventDefault();const data=formData(f);data.studyYear=Number(data.studyYear);await modalSubmit(f,b,notice,PORTAL+'/vacancies/'+encodeURIComponent(v.id)+'/apply',data,'Application sent. Track it in My applications.','mine');};modal('STUDENT APPLICATION',v.title,f);}
+async function modalSubmit(f,b,notice,path,data,message,next=page){const session=epoch;b.disabled=true;notice.hidden=true;try{const r=await api(path,'POST',data);if(session!==epoch)return;if(r.status===401){logout('Session expired. Please sign in again.');return;}if(!success(r)){notice.hidden=false;notice.classList.add('error');notice.textContent=errorText(r);return;}if($('modal').open)$('modal').close();info('notice',message);await openPage(next,true);}finally{b.disabled=false;}}
+function confirmClose(v){const body=el('div');body.append(el('p','muted','Students will no longer be able to apply to this vacancy. Existing applications are preserved.'));const b=button('Close vacancy','primary',async()=>{const session=epoch;b.disabled=true;try{const r=await api(PORTAL+'/vacancies/'+encodeURIComponent(v.id)+'/close','POST');if(session!==epoch)return;if(r.status===401){logout('Session expired. Please sign in again.');return;}if(!success(r)){body.append(el('p','notice error',errorText(r)));return;}$('modal').close();info('notice','Vacancy closed.');await openPage('owned',true);}finally{b.disabled=false;}});body.append(b);modal('RECRUITER',v.title,body);}
+function renderApplications(rows,manager){const c=$('content');c.append(stats([['Total applications',rows.length],['Draft',rows.filter(x=>x.status==='DRAFT').length],['Submitted',rows.filter(x=>x.status==='SUBMITTED').length]]));const tools=el('div','toolbar'),search=el('input'),filter=el('select');search.type='search';search.placeholder=manager?'Search by student or vacancy':'Search by vacancy';search.setAttribute('aria-label','Search applications');filter.setAttribute('aria-label','Filter by status');filter.style.maxWidth='180px';for(const s of ['All statuses','DRAFT','SUBMITTED','APPROVED','REJECTED']){const o=el('option','',s);o.value=s;filter.append(o);}tools.append(search,filter);c.append(tools);const area=el('div');c.append(area);const draw=()=>{area.replaceChildren();const q=search.value.toLowerCase();const filtered=rows.filter(a=>(filter.value==='All statuses'||a.status===filter.value)&&[a.title,a.company,a.studentName,a.businessKey].some(x=>String(x||'').toLowerCase().includes(q)));if(!filtered.length){area.append(el('div','empty','No matching applications.'));return;}const scroll=el('div','table-scroll'),table=el('table'),head=el('thead'),tr=el('tr');for(const h of [...(manager?['Student']:[]),'Vacancy / application','Status','Actions'])tr.append(el('th','',h));head.append(tr);table.append(head);const tbody=el('tbody');for(const a of filtered){const row=el('tr');if(manager){const td=el('td');td.append(el('strong','',a.studentName||'Staff-created application'),el('small','',a.email||''));row.append(td);}const title=el('td');title.append(el('strong','',a.title),el('small','',a.company||a.businessKey||''));row.append(title);const st=el('td');st.append(statusPill(a.status));row.append(st);const actions=el('td','row-actions');actions.append(button('Details','secondary',()=>applicationDetails(a,manager)));if(manager&&a.status==='DRAFT'){const b=button('Submit to HR','primary',()=>submit(a,b));actions.append(b);}row.append(actions);tbody.append(row);}table.append(tbody);scroll.append(table);area.append(scroll);};search.oninput=draw;filter.onchange=draw;draw();}
+function applicationDetails(a,manager){const body=el('div'),dl=el('dl','details');const entries=[['Status',a.status],['Business key',a.businessKey],['Company',a.company],['Location',a.location],...(manager?[['Student',a.studentName],['Email',a.email]]:[]),['University',a.university],['Year',a.studyYear],['Phone',a.phone],['Motivation / experience',a.motivation]];for(const [label,value] of entries){if(value==null||value==='')continue;const d=el('div',label.startsWith('Motivation')?'wide':'');d.append(el('dt','',label),el('dd','',value));dl.append(d);}body.append(dl);modal('APPLICATION DETAILS',a.title,body);}
+async function submit(a,b){const session=epoch;b.disabled=true;info('notice','');try{const r=await api('/api/v1/applications/'+encodeURIComponent(a.id)+'/submit','POST');if(session!==epoch)return;if(r.status===401){logout('Session expired. Please sign in again.');return;}if(success(r)){info('notice','Application submitted to HR successfully.');}else{info('notice',`${errorText(r)}${[422,503].includes(r.status)?' — application remains unchanged.':''}`,true);}await openPage('all',true);}finally{b.disabled=false;}}

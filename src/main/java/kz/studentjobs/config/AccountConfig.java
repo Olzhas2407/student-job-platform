@@ -1,3 +1,4 @@
+
 package kz.studentjobs.config;
 
 import org.springframework.context.annotation.Bean;
@@ -21,23 +22,68 @@ public class AccountConfig {
     }
 
     @Bean
-    public UserDetailsService userDetailsService(PasswordEncoder encoder,
-                                                 StudentAccountService students,
-                                                 Environment environment) {
-        // Keep Lab 5 staff accounts available only in the dev profile.
-        Map<String, UserDetails> staff = environment.acceptsProfiles(Profiles.of("dev"))
-                ? Map.of(
-                        "recruiter", User.withUsername("recruiter")
-                                .password(encoder.encode("student-dev")).roles("RECRUITER").build(),
-                        "manager", User.withUsername("manager")
-                                .password(encoder.encode("student-dev")).roles("MANAGER").build()
-                )
-                : Map.of();
+    public UserDetailsService userDetailsService(
+            PasswordEncoder encoder,
+            StudentAccountService students,
+            Environment environment) {
+
+        Map<String, UserDetails> staff;
+
+        if (environment.acceptsProfiles(Profiles.of("prod"))) {
+
+            String recruiterPassword =
+                    environment.getRequiredProperty("CSS_RECRUITER_PASSWORD");
+
+            String managerPassword =
+                    environment.getRequiredProperty("CSS_MANAGER_PASSWORD");
+
+            if (recruiterPassword.length() < 16
+                    || managerPassword.length() < 16
+                    || recruiterPassword.equals(managerPassword)) {
+                throw new IllegalStateException(
+                        "Production staff passwords must be strong and different"
+                );
+            }
+
+            staff = Map.of(
+                    "recruiter", User.withUsername("recruiter")
+                            .password(encoder.encode(recruiterPassword))
+                            .roles("RECRUITER")
+                            .build(),
+
+                    "manager", User.withUsername("manager")
+                            .password(encoder.encode(managerPassword))
+                            .roles("MANAGER")
+                            .build()
+            );
+
+        } else if (environment.acceptsProfiles(Profiles.of("dev"))) {
+
+            staff = Map.of(
+                    "recruiter", User.withUsername("recruiter")
+                            .password(encoder.encode("student-dev"))
+                            .roles("RECRUITER")
+                            .build(),
+
+                    "manager", User.withUsername("manager")
+                            .password(encoder.encode("student-dev"))
+                            .roles("MANAGER")
+                            .build()
+            );
+
+        } else {
+            staff = Map.of();
+        }
 
         return username -> {
-            String normalized = StudentAccountService.normalizeUsername(username);
-            UserDetails devUser = staff.get(normalized);
-            return devUser != null ? User.withUserDetails(devUser).build() : students.loadUser(normalized);
+            String normalized =
+                    StudentAccountService.normalizeUsername(username);
+
+            UserDetails staffUser = staff.get(normalized);
+
+            return staffUser != null
+                    ? User.withUserDetails(staffUser).build()
+                    : students.loadUser(normalized);
         };
     }
 }
