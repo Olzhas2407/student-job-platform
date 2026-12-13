@@ -151,6 +151,22 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/applications/*")
                         .hasAnyRole("STUDENT", "RECRUITER", "MANAGER")
 
+                        // Portal permissions are enforced before the legacy API catch-all.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/portal/vacancies")
+                        .hasAnyRole("STUDENT", "RECRUITER", "MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/portal/my-vacancies")
+                        .hasRole("RECRUITER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/portal/vacancies", "/api/v1/portal/vacancies/*/close")
+                        .hasRole("RECRUITER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/portal/vacancies/*/apply")
+                        .hasRole("STUDENT")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/portal/my-applications")
+                        .hasRole("STUDENT")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/portal/applications")
+                        .hasRole("MANAGER")
+                        .requestMatchers("/api/v1/portal/**")
+                        .denyAll()
+
                         .requestMatchers(
                                 "/api/v1/**"
                         )
